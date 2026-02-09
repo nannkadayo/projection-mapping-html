@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>プロジェクションマッピング - 管理画面</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a1a;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        #controls {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: rgba(0, 0, 0, 0.9);
+            padding: 15px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            z-index: 1000;
+            border-bottom: 2px solid #333;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+
+        .btn:hover {
+            background: #45a049;
+        }
+
+        .btn-secondary {
+            background: #2196F3;
+        }
+
+        .btn-secondary:hover {
+            background: #0b7dda;
+        }
+
+        .btn-add {
+            background: #FF9800;
+        }
+
+        .btn-add:hover {
+            background: #e68900;
+        }
+
+        .btn-danger {
+            background: #f44336;
+        }
+
+        .btn-danger:hover {
+            background: #da190b;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        #canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #000;
+            cursor: crosshair;
+        }
+
+        #ui-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .corner-handle {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            background: #4CAF50;
+            border: 3px solid #fff;
+            border-radius: 50%;
+            cursor: grab;
+            pointer-events: all;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px rgba(76, 175, 80, 0.8);
+            z-index: 20;
+        }
+
+        .corner-handle:active {
+            cursor: grabbing;
+            background: #45a049;
+        }
+
+        .layer-list {
+            position: fixed;
+            right: 10px;
+            top: 70px;
+            background: rgba(0, 0, 0, 0.9);
+            padding: 15px;
+            border-radius: 5px;
+            min-width: 200px;
+            max-height: 80vh;
+            overflow-y: auto;
+            z-index: 999;
+        }
+
+        .layer-item {
+            padding: 8px;
+            margin: 5px 0;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .layer-item:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .layer-item.selected {
+            background: rgba(76, 175, 80, 0.3);
+            border: 1px solid #4CAF50;
+        }
+
+        .layer-delete {
+            color: #f44336;
+            cursor: pointer;
+            padding: 2px 6px;
+            font-size: 16px;
+        }
+
+        #info {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 12px;
+            max-width: 300px;
+            z-index: 999;
+        }
+
+        #status {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            color: #4CAF50;
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-size: 12px;
+            z-index: 1001;
+        }
+
+        #status.disconnected {
+            color: #f44336;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .handles-hidden .corner-handle {
+            display: none !important;
+            pointer-events: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="status" class="disconnected">❌ 表示画面未接続</div>
+    
+    <div id="controls">
+        <label class="btn">
+            画像を追加
+            <input type="file" id="imageInput" accept="image/*">
+        </label>
+        <button class="btn btn-add" id="duplicateBtn">選択中の画像で新規作成</button>
+        <button class="btn btn-secondary" id="resetBtn">選択中をリセット</button>
+        <button class="btn btn-danger" id="deleteBtn">選択中を削除</button>
+        <span style="margin-left: auto; font-size: 14px;">四隅をドラッグして変形</span>
+    </div>
+
+    <canvas id="canvas"></canvas>
+    <div id="ui-overlay"></div>
+
+    <div class="layer-list">
+        <h3 style="margin-bottom: 10px; font-size: 14px;">レイヤー</h3>
+        <div id="layerList"></div>
+    </div>
+
+    <div id="info">
+        <strong>使い方:</strong><br>
+        1. 画像を追加してオブジェクトを作成<br>
+        2. レイヤーをクリックして選択<br>
+        3. 四隅の緑の点をドラッグして変形<br>
+        4. 同じ画像で複数オブジェクト作成可能<br>
+        <br>
+        <strong>キーボード:</strong><br>
+        H: 全UI表示/非表示<br>
+        J: 持ち手表示/非表示
+    </div>
+
+    <script src="shared-webgl.js"></script>
+    <script>
+        class ControlPanel {
+            constructor() {
+                this.canvas = document.getElementById('canvas');
+                this.overlay = document.getElementById('ui-overlay');
+                this.renderer = new SharedWebGLRenderer(this.canvas, true);
+                this.selectedObject = null;
+                this.draggedCorner = null;
+                this.broadcastChannel = null;
+                
+                this.init();
+            }
+
+            init() {
+                this.setupEventListeners();
+                this.setupBroadcastChannel();
+            }
+
+            setupEventListeners() {
+                // 画像追加
+                document.getElementById('imageInput').addEventListener('change', (e) => this.addImage(e));
+                
+                // ボタン
+                document.getElementById('duplicateBtn').addEventListener('click', () => this.duplicateSelected());
+                document.getElementById('resetBtn').addEventListener('click', () => this.resetSelected());
+                document.getElementById('deleteBtn').addEventListener('click', () => this.deleteSelected());
+
+                // マウスイベント
+                this.overlay.addEventListener('mousedown', (e) => this.onMouseDown(e));
+                document.addEventListener('mousemove', (e) => this.onMouseMove(e));
+                document.addEventListener('mouseup', (e) => this.onMouseUp(e));
+                
+                // キーボード
+                document.addEventListener('keydown', (e) => this.onKeyDown(e));
+            }
+
+            setupBroadcastChannel() {
+                try {
+                    this.broadcastChannel = new BroadcastChannel('projection-mapping');
+                    
+                    this.broadcastChannel.onmessage = (event) => {
+                        if (event.data.type === 'ready') {
+                            this.updateStatus(true);
+                            this.syncToDisplay();
+                        }
+                    };
+                    
+                    console.log('管理画面: BroadcastChannel初期化完了');
+                    this.updateStatus(false);
+                    
+                } catch (error) {
+                    console.error('管理画面: BroadcastChannelエラー:', error);
+                    this.updateStatus(false);
+                }
+            }
+
+            updateStatus(connected) {
+                const status = document.getElementById('status');
+                status.textContent = connected ? '✅ 表示画面接続中' : '❌ 表示画面未接続';
+                status.className = connected ? '' : 'disconnected';
+            }
+
+            async addImage(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const obj = await this.renderer.addImageFromFile(file);
+                if (obj) {
+                    this.selectObject(obj);
+                    this.updateLayerList();
+                    this.createHandles(obj);
+                    this.syncToDisplay();
+                    event.target.value = '';
+                }
+            }
+
+            duplicateSelected() {
+                if (!this.selectedObject) {
+                    alert('オブジェクトを選択してください');
+                    return;
+                }
+
+                const src = this.selectedObject.imageSrc;
+                const imgData = this.renderer.loadedImages[src];
+                if (imgData) {
+                    const newObj = this.renderer.createProjectionObject(
+                        src, 
+                        imgData.element,
+                        [...this.selectedObject.corners]
+                    );
+                    this.selectObject(newObj);
+                    this.updateLayerList();
+                    this.createHandles(newObj);
+                    this.syncToDisplay();
+                }
+            }
+
+            createHandles(obj) {
+                if (!obj.handles) {
+                    obj.handles = [];
+                    const cornerNames = ['左上', '右上', '右下', '左下'];
+                    
+                    for (let i = 0; i < 4; i++) {
+                        const handle = document.createElement('div');
+                        handle.className = 'corner-handle';
+                        handle.dataset.objectId = obj.id;
+                        handle.dataset.cornerId = i;
+                        handle.title = cornerNames[i];
+                        this.overlay.appendChild(handle);
+                        obj.handles.push(handle);
+                    }
+                }
+                this.updateHandles(obj);
+            }
+
+            updateHandles(obj) {
+                if (!obj.handles) return;
+                
+                for (let i = 0; i < 4; i++) {
+                    const handle = obj.handles[i];
+                    const corner = obj.corners[i];
+                    handle.style.left = corner.x + 'px';
+                    handle.style.top = corner.y + 'px';
+                    handle.style.display = (obj === this.selectedObject) ? 'block' : 'none';
+                }
+            }
+
+            onMouseDown(e) {
+                const target = e.target;
+                
+                if (target.classList.contains('corner-handle')) {
+                    const objectId = parseInt(target.dataset.objectId);
+                    const cornerId = parseInt(target.dataset.cornerId);
+                    const obj = this.renderer.objects.find(o => o.id === objectId);
+                    
+                    if (obj) {
+                        this.draggedCorner = { object: obj, cornerId: cornerId };
+                        this.selectObject(obj);
+                    }
+                }
+            }
+
+            onMouseMove(e) {
+                if (this.draggedCorner) {
+                    const obj = this.draggedCorner.object;
+                    const cornerId = this.draggedCorner.cornerId;
+                    
+                    const rect = this.canvas.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+                    
+                    obj.corners[cornerId] = { x, y };
+                    this.updateHandles(obj);
+                    
+                    // リアルタイムで表示画面に送信
+                    this.sendCornerUpdate();
+                }
+            }
+
+            sendCornerUpdate() {
+                if (!this.selectedObject || !this.broadcastChannel) return;
+
+                this.broadcastChannel.postMessage({
+                    type: 'updateObject',
+                    objectId: this.selectedObject.id,
+                    corners: this.selectedObject.corners
+                });
+            }
+
+            onMouseUp(e) {
+                if (this.draggedCorner) {
+                    this.syncToDisplay();
+                    this.draggedCorner = null;
+                }
+            }
+
+            onKeyDown(e) {
+                // Hキー: 全UI表示/非表示切り替え
+                if (e.key === 'h' || e.key === 'H') {
+                    const controls = document.getElementById('controls');
+                    const layerList = document.querySelector('.layer-list');
+                    const info = document.getElementById('info');
+                    const status = document.getElementById('status');
+                    
+                    controls.classList.toggle('hidden');
+                    layerList.classList.toggle('hidden');
+                    info.classList.toggle('hidden');
+                    status.classList.toggle('hidden');
+                }
+                
+                // Jキー: 持ち手の表示/非表示切り替え
+                if (e.key === 'j' || e.key === 'J') {
+                    this.overlay.classList.toggle('handles-hidden');
+                }
+            }
+
+            selectObject(obj) {
+                if (this.selectedObject) {
+                    this.updateHandles(this.selectedObject);
+                }
+                
+                this.renderer.selectObject(obj.id);
+                this.selectedObject = obj;
+                
+                if (obj) {
+                    this.updateHandles(obj);
+                }
+                
+                this.updateLayerList();
+            }
+
+            resetSelected() {
+                if (!this.selectedObject) return;
+
+                this.renderer.resetObject(this.selectedObject.id);
+                this.updateHandles(this.selectedObject);
+                this.syncToDisplay();
+            }
+
+            deleteSelected() {
+                if (!this.selectedObject) return;
+
+                const objectId = this.selectedObject.id;
+                
+                // ハンドルを削除
+                if (this.selectedObject.handles) {
+                    this.selectedObject.handles.forEach(handle => handle.remove());
+                }
+                
+                // オブジェクトを削除
+                this.renderer.deleteObject(objectId);
+                this.selectedObject = null;
+                this.updateLayerList();
+                this.syncToDisplay();
+            }
+
+            updateLayerList() {
+                const layerList = document.getElementById('layerList');
+                layerList.innerHTML = '';
+
+                this.renderer.objects.forEach(obj => {
+                    const item = document.createElement('div');
+                    item.className = 'layer-item';
+                    if (obj === this.selectedObject) {
+                        item.classList.add('selected');
+                    }
+
+                    const name = document.createElement('span');
+                    name.textContent = `オブジェクト ${obj.id}`;
+                    
+                    const deleteBtn = document.createElement('span');
+                    deleteBtn.className = 'layer-delete';
+                    deleteBtn.textContent = '×';
+                    deleteBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        this.selectObject(obj);
+                        this.deleteSelected();
+                    };
+
+                    item.onclick = () => this.selectObject(obj);
+                    
+                    item.appendChild(name);
+                    item.appendChild(deleteBtn);
+                    layerList.appendChild(item);
+                });
+            }
+
+            syncToDisplay() {
+                if (!this.broadcastChannel) return;
+
+                const state = this.renderer.getState();
+                this.broadcastChannel.postMessage({
+                    type: 'fullSync',
+                    state: state
+                });
+            }
+        }
+
+        // アプリケーション起動
+        document.addEventListener('DOMContentLoaded', () => {
+            window.controlPanel = new ControlPanel();
+        });
+    </script>
+</body>
+</html>

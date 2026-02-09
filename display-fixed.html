@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>プロジェクションマッピング - 表示画面</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #000;
+        }
+
+        #status {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            color: #4CAF50;
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-size: 12px;
+            z-index: 1000;
+        }
+
+        #status.disconnected {
+            color: #f44336;
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="status" class="disconnected">❌ 管理画面未接続</div>
+    <canvas id="canvas"></canvas>
+
+    <script src="shared-webgl.js"></script>
+    <script>
+        class DisplayPage {
+            constructor() {
+                this.canvas = document.getElementById('canvas');
+                this.renderer = new SharedWebGLRenderer(this.canvas, false);
+                this.broadcastChannel = null;
+                
+                this.init();
+            }
+
+            init() {
+                this.setupBroadcastChannel();
+                
+                // 管理画面に準備完了を通知
+                setTimeout(() => {
+                    this.sendReady();
+                }, 500);
+            }
+
+            setupBroadcastChannel() {
+                try {
+                    this.broadcastChannel = new BroadcastChannel('projection-mapping');
+                    
+                    this.broadcastChannel.onmessage = (event) => {
+                        this.handleMessage(event.data);
+                    };
+                    
+                    console.log('表示画面: BroadcastChannel初期化完了');
+                    this.updateStatus(false);
+                    
+                } catch (error) {
+                    console.error('表示画面: BroadcastChannelエラー:', error);
+                    this.updateStatus(false);
+                }
+            }
+
+            updateStatus(connected) {
+                const status = document.getElementById('status');
+                if (status) {
+                    status.textContent = connected ? '✅ 管理画面接続中' : '❌ 管理画面未接続';
+                    status.className = connected ? '' : 'disconnected';
+                    
+                    // 接続状態が安定したらステータスを非表示
+                    if (connected) {
+                        setTimeout(() => {
+                            status.classList.add('hidden');
+                        }, 2000);
+                    }
+                }
+            }
+
+            sendReady() {
+                if (this.broadcastChannel) {
+                    this.broadcastChannel.postMessage({
+                        type: 'ready'
+                    });
+                }
+            }
+
+            async handleMessage(message) {
+                try {
+                    switch (message.type) {
+                        case 'fullSync':
+                            await this.renderer.setState(message.state);
+                            this.updateStatus(true);
+                            break;
+                            
+                        case 'updateObject':
+                            this.renderer.updateObjectCorners(message.objectId, message.corners);
+                            break;
+                    }
+                } catch (error) {
+                    console.error('表示画面: メッセージ処理エラー:', error);
+                }
+            }
+        }
+
+        // アプリケーション起動
+        document.addEventListener('DOMContentLoaded', () => {
+            window.displayPage = new DisplayPage();
+        });
+    </script>
+</body>
+</html>
